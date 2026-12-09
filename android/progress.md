@@ -45,6 +45,39 @@
 ## 未做
 - release 版 APK（需签名密钥）
 - 真机验证（无实体设备连接，只在模拟器验证）
+
+## 代码审查后修复（2026-12-09）
+
+双轴审查（Standards / Spec）共出 26 条。按用户选择 A+C，只修按下述范围：
+
+| 问题 | 修复 |
+|---|---|
+| `loadAnalysis` 在缓存检查前就 `return`，缓存**永不命中** | 改为记录 `loadedSig`，同一批待办才短路；磁盘缓存真正可达 |
+| 单条待办删除无确认（原版有 `wx.showModal`） | 加 `ConfirmDialog` |
+| 清除已完成无确认 | 加 `ConfirmDialog`，显示动态条数 |
+| 清空历史无确认 | 加 `ConfirmDialog` |
+| 工程内提交了本机专属 clash 代理 | 移到 `~/.gradle/gradle.properties`，仓库里只留通用配置 |
+
+验证（模拟器 Pixel 6 / API 35，重编重装后）：
+- 删除单条 → 弹「确认删除 / 确定要删除这个待办事项吗？」，取消不删、确定才删 ✅
+- 清除已完成 → 弹「确定要删除 1 个已完成的待办吗？」✅
+- 清空历史 → 弹「确定要清空历史记录吗？」✅
+- 分析缓存 → 新增待办后分析自动更新（`Buy milk` → `Fix bug now`）✅
+- 0 崩溃 ✅
+
+**仍未修的 Spec 偏差**（本次未在 A 范围内）：
+- 新待办默认分类是「工作」而非「全部」，且快捷分类排除「全部」→ 无法创建无分类待办
+- 历史列表渲染 20 条，原版只显示 10 条
+- 保存 AI 结果后不跳转待办页
+- 复制成功无提示
+- 输入框缺 2000 字上限、快捷添加缺回车提交
+- 深色模式 `toggleDarkMode` 零调用者（原版同样不可达）
+- 无障碍：★/✕ 按钮约 28dp，低于 48dp，无 `contentDescription`
+
+## 推送
+- 工程移入 `Todo/android/`，提交 `1f70ef4` 推送到 `1234fsdc/Todo`（公开仓库）
+- 远端核验：HEAD = `1f70ef4...`，`android/` 目录完整，无 `local.properties` / `build/` / `.gradle/`，`gradle.properties` 无代理配置
+
 ```
 android/
 ├── settings.gradle.kts
