@@ -82,12 +82,6 @@ class Store(context: Context) {
         (0 until arr.length()).map { arr.getString(it) }.ifEmpty { default }
     }.getOrElse { default }
 
-    private fun writeStrings(key: String, list: List<String>) {
-        val arr = JSONArray()
-        list.forEach { arr.put(it) }
-        sp.edit().putString(key, arr.toString()).apply()
-    }
-
     // ---------- 待办 ----------
 
     fun todos(): List<Todo> = readArray(K_TODOS) { Todo.fromJson(it) }
@@ -121,17 +115,9 @@ class Store(context: Context) {
 
     fun deleteCompleted() = saveTodos(todos().filterNot { it.completed })
 
-    fun stats(): Stats {
-        val all = todos()
-        val done = all.count { it.completed }
-        return Stats(total = all.size, completed = done, pending = all.size - done)
-    }
-
     // ---------- 分类 ----------
 
     fun categories(): List<String> = readStrings(K_CATEGORIES, DEFAULT_CATEGORIES)
-
-    fun setCategories(list: List<String>) = writeStrings(K_CATEGORIES, list)
 
     // ---------- 深色模式 ----------
 

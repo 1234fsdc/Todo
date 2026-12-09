@@ -170,9 +170,26 @@ android/
             └── MainActivity.kt 底部导航 + 入口
 ```
 
+## 第五轮：Standards 轴结构收敛（2026-12-09）
+
+`fc4691b` 做过一轮；`e56aa68` 的缺陷修复又在上面加了代码，这轮把残留的四项收掉，行为全部不变。
+
+| 项 | 改动 |
+|---|---|
+| `stats` 是独立状态，`refresh()` 里 `store.todos()` 和 `store.stats()` 各读一遍磁盘（后者内部再解析一次全表） | 改成从 `todos` 推导的 `val stats: Stats get()`；删 `Store.stats()`。少一次磁盘读、少一份可能对不上的状态 |
+| 「可选分类」两处定义：UI 里 `categories.filter { it != Todo.ALL }`（2 处）+ `Store.SELECTABLE_CATEGORIES`（1 处） | 两处 UI 统一用 `Store.SELECTABLE_CATEGORIES` |
+| `Store.setCategories()` 零调用者 | 删除 |
+| `Store.writeStrings()` 只被 `setCategories` 用 | 删除 |
+| `loadAnalysis` 注释写「含失败结果」，`e56aa68` 已改成失败不记指纹 | 注释改正 |
+
+验证（模拟器 Pixel 6 / API 35，重编重装后）：
+- `BUILD SUCCESSFUL`，0 编译告警 ✅
+- 统计 6 待办 / 1 已完成 / 7 总计，与重构前一致 ✅
+- 快捷分类 3 个（工作/生活/学习，不含「全部」），筛选栏 4 个（含「全部」）✅
+- 新增待办后统计实时变 7/1/8，推导状态能触发重组 ✅
+- 0 崩溃 ✅
+
 ## 待办
-- [ ] 下载 Gradle 8.13
-- [ ] 下载 JDK 21
-- [ ] `gradle wrapper` 生成 wrapper
-- [ ] `assembleDebug`
-- [ ] 验证 APK
+- [ ] release 版 APK（需签名密钥）
+- [ ] 真机验证
+

@@ -198,7 +198,7 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
                 Text("分类", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    vm.categories.filter { it != Todo.ALL }.forEach { cat ->
+                    Store.SELECTABLE_CATEGORIES.forEach { cat ->
                         CategoryChip(
                             text = cat,
                             selected = vm.gen.category == cat,

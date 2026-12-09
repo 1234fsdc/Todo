@@ -155,7 +155,7 @@ fun TodosScreen(vm: AppViewModel) {
             Spacer(Modifier.height(10.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                vm.categories.filter { it != Todo.ALL }.forEach { cat ->
+                Store.SELECTABLE_CATEGORIES.forEach { cat ->
                     CategoryChip(
                         text = cat,
                         selected = inputCategory == cat,

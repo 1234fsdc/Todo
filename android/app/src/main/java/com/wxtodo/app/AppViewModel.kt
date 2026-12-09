@@ -28,10 +28,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var categories by mutableStateOf(Store.DEFAULT_CATEGORIES)
         private set
-    var stats by mutableStateOf(Stats(0, 0, 0))
-        private set
     var darkMode by mutableStateOf(false)
         private set
+
+    /** 由 todos 推导，不另存一份 —— 否则 refresh 要读两遍磁盘，两份状态还可能对不上 */
+    val stats: Stats
+        get() {
+            val done = todos.count { it.completed }
+            return Stats(total = todos.size, completed = done, pending = todos.size - done)
+        }
 
     // 待办页
     var currentCategory by mutableStateOf(Todo.ALL)
@@ -74,7 +79,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         todos = store.todos()
-        stats = store.stats()
     }
 
     fun visibleTodos(): List<Todo> {
@@ -231,7 +235,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         val sig = AiApi.analysisSig(todos)
         if (!force) {
-            // 同一批待办已有结果（含失败结果）就不再打接口，避免每次切页重试
+            // 同一批待办已有结果就不再打接口，避免每次切页重试
             if (loadedSig == sig && analysisText.isNotEmpty()) return
             val cached = store.analysisCache()
             if (cached != null && cached.sig == sig && cached.text.isNotEmpty()) {
