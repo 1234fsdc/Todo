@@ -42,9 +42,40 @@
 4. 路径含中文 `项目2606` → AGP 拒绝；junction 无效（canonicalPath 解析回中文）→ 加 `android.overridePathCheck=true`
 5. `adb input tap` 靠截图估坐标连点空两次 → 改用 `uiautomator dump` 取真实 bounds
 
+## 第三轮：Standards 轴纯结构重构（2026-12-09）
+
+用户要求把审查里 Standards 轴的结构问题也修掉。净减 43 行（+115 / −158）。
+
+| 问题 | 处理 |
+|---|---|
+| `Chip`（TodosScreen）与 `CategoryTag`（AiWriteScreen）逐行重复 | 抽出 `CategoryChip.kt` 共用，两个私有实现删除 |
+| `AiApi` 的排序比较器与 `Store.sortTodos` 重复两份 | `sortTodos` 提到 `Store.companion`，`AiApi` 直接复用 |
+| `Store` 里 JSON 读写模板重复 6 处 | 收成 `readArray`/`writeArray`/`readStrings`/`writeStrings` 四个私有函数 |
+| `Store.filterByCategory` 零调用者 | 删除，逻辑由 `AppViewModel.visibleTodos` 单独承担 |
+| `AiApi` 硬编码 `listOf("工作","生活","学习")` | 改为 `Store.SELECTABLE_CATEGORIES` |
+| `AppViewModel` 13 个 `mutableStateOf` 承担三件事 | AI 页 5 个总是一起变的字段捆成 `GenerationState`（修 Data Clumps） |
+| `deleteCompleted(): Boolean` 返回值无人消费 | 改为 `Unit` |
+| `history.take(10)` 魔数 | 提到 `Store.HISTORY_VISIBLE` |
+| `notify()` 与私有 `snack()` 完全重复 | 删除 `notify`，改成语义化的 `copied()` 复用 `snack` |
+
+顺带修掉上一轮遗留的 4 条：
+- `window.statusBarColor` / `navigationBarColor` 在 targetSdk 35 上是空操作 → 删除，颜色交给 `themes.xml`
+- `SideEffect` 每次重组写 window → 改 `LaunchedEffect(vm.darkMode)`
+- 深色模式冷启动闪白 → 新增 `res/values-night/themes.xml`
+- `SideEffect` 未使用的 import 清理
+
+验证（模拟器 Pixel 6 / API 35）：
+- 重编 `BUILD SUCCESSFUL`，`statusBarColor` 弃用警告消失 ✅
+- 待办页 9 个分类 chip 渲染、数据完整 ✅
+- AI 页分析卡片缓存命中 ✅
+- 生成 → 保存 → 跳转待办页，新待办入库 ✅
+- 深色开关来回切换、`dark_mode` 落盘 ✅
+- 0 崩溃 ✅
+
 ## 未做
 - release 版 APK（需签名密钥）
 - 真机验证（无实体设备连接，只在模拟器验证）
+
 
 ## 代码审查后修复（2026-12-09）
 

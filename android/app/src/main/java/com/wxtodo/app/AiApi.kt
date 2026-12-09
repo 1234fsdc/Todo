@@ -83,10 +83,7 @@ object AiApi {
         val pending = todos.filter { !it.completed }
         if (pending.isEmpty()) return "暂无待办事项，享受当下吧！"
 
-        val ranked = pending.sortedWith(
-            compareByDescending<Todo> { if (it.isPinned) 1 else 0 }
-                .thenByDescending { it.createTime }
-        )
+        val ranked = Store.sortTodos(pending)
         val shown = ranked.take(30)
         val skipped = pending.size - shown.size
 
@@ -134,7 +131,7 @@ object AiApi {
 
         val title = data.optString("title").ifBlank { "未命名待办" }
         val cat = data.optString("category")
-        return title to if (cat in listOf("工作", "生活", "学习")) cat else Todo.ALL
+        return title to if (cat in Store.SELECTABLE_CATEGORIES) cat else Todo.ALL
     }
 
     /** 待办集合指纹，用来判断"待办没变就复用上次分析" */

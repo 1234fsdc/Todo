@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色模式下的冷启动底色，避免 Compose 首帧前闪一下浅色 -->
+    <style name="Theme.AiTodo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#201C15</item>
+        <item name="android:statusBarColor">#201C15</item>
+        <item name="android:navigationBarColor">#2B261E</item>
+    </style>
+</resources>

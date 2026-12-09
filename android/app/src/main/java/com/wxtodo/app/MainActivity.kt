@@ -17,7 +17,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -37,10 +36,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: AppViewModel = viewModel()
             AiTodoTheme(dark = vm.darkMode) {
-                // enableEdgeToEdge() 的图标对比度只看系统夜间标志，这里跟随 App 自己的深色开关
-                SideEffect {
-                    window.statusBarColor = if (vm.darkMode) 0xFF201C15.toInt() else 0xFFF2EDE2.toInt()
-                    window.navigationBarColor = if (vm.darkMode) 0xFF2B261E.toInt() else 0xFFF4EFE5.toInt()
+                // 深色模式由 Compose 主题控制；API 35 起 statusBarColor 已废弃且不生效，
+                // 只需要管图标明暗，颜色由 edge-to-edge 的背景透出。
+                LaunchedEffect(vm.darkMode) {
                     val c = WindowCompat.getInsetsController(window, window.decorView)
                     c.isAppearanceLightStatusBars = !vm.darkMode
                     c.isAppearanceLightNavigationBars = !vm.darkMode

@@ -155,7 +155,7 @@ fun TodosScreen(vm: AppViewModel) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 vm.categories.filter { it != Todo.ALL }.forEach { cat ->
-                    Chip(
+                    CategoryChip(
                         text = cat,
                         selected = inputCategory == cat,
                         onClick = { inputCategory = cat }
@@ -176,7 +176,7 @@ fun TodosScreen(vm: AppViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 vm.categories.forEach { cat ->
-                    Chip(
+                    CategoryChip(
                         text = cat,
                         selected = vm.currentCategory == cat,
                         onClick = { vm.selectCategory(cat) }
@@ -251,31 +251,6 @@ private fun StatItem(number: String, label: String, tint: Color) {
         Text(number, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = tint)
         Spacer(Modifier.height(4.dp))
         Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .background(
-                if (selected) colors.primary else colors.surface,
-                RoundedCornerShape(50)
-            )
-            .border(
-                1.dp,
-                if (selected) colors.primary else colors.outline,
-                RoundedCornerShape(50)
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
-    ) {
-        Text(
-            text,
-            fontSize = 13.sp,
-            color = if (selected) colors.onPrimary else colors.onSurfaceVariant
-        )
     }
 }
 

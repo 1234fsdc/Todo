@@ -86,7 +86,7 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
         Text("描述你的需求", fontSize = 13.sp, color = colors.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
-            value = vm.prompt,
+            value = vm.gen.prompt,
             onValueChange = vm::onPromptChange,
             modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
             placeholder = {
@@ -108,7 +108,7 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
         Spacer(Modifier.height(14.dp))
 
         // ---- 生成按钮 ----
-        val canGenerate = vm.prompt.isNotBlank() && !vm.isGenerating
+        val canGenerate = vm.gen.prompt.isNotBlank() && !vm.gen.isGenerating
         Box(
             Modifier.fillMaxWidth()
                 .background(
@@ -120,7 +120,7 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (vm.isGenerating) {
+                if (vm.gen.isGenerating) {
                     CircularProgressIndicator(
                         Modifier.size(15.dp),
                         strokeWidth = 2.dp,
@@ -141,7 +141,7 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
         }
 
         // ---- 生成结果 ----
-        if (vm.showResult) {
+        if (vm.gen.showResult) {
             Spacer(Modifier.height(20.dp))
             Column(
                 Modifier.fillMaxWidth()
@@ -161,8 +161,8 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
                             fontSize = 13.sp,
                             color = colors.primary,
                             modifier = Modifier.clickable {
-                                clipboard.setText(AnnotatedString(vm.generatedTitle))
-                                vm.notify("已复制到剪贴板")
+                                clipboard.setText(AnnotatedString(vm.gen.title))
+                                vm.copied()
                             }
                         )
                         Spacer(Modifier.width(14.dp))
@@ -180,7 +180,7 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
                 Text("标题", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
-                    value = vm.generatedTitle,
+                    value = vm.gen.title,
                     onValueChange = vm::onGeneratedTitleChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -199,9 +199,9 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     vm.categories.filter { it != Todo.ALL }.forEach { cat ->
-                        CategoryTag(
+                        CategoryChip(
                             text = cat,
-                            selected = vm.generatedCategory == cat,
+                            selected = vm.gen.category == cat,
                             onClick = { vm.selectGeneratedCategory(cat) }
                         )
                     }
@@ -295,7 +295,7 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
                         Text("暂无历史记录", fontSize = 14.sp, color = colors.onSurfaceVariant)
                     }
                 } else {
-                    vm.history.take(10).forEach { item ->
+                    vm.history.take(Store.HISTORY_VISIBLE).forEach { item ->
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable { vm.useHistory(item) }
@@ -337,24 +337,6 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
             text = "确定要清空历史记录吗？",
             onConfirm = { vm.clearHistory() },
             onDismiss = { confirmClearHistory = false },
-        )
-    }
-}
-
-@Composable
-private fun CategoryTag(text: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .background(if (selected) colors.primary else colors.surface, RoundedCornerShape(50))
-            .border(1.dp, if (selected) colors.primary else colors.outline, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
-    ) {
-        Text(
-            text,
-            fontSize = 13.sp,
-            color = if (selected) colors.onPrimary else colors.onSurfaceVariant
         )
     }
 }

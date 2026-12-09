@@ -11,6 +11,15 @@ import kotlinx.coroutines.launch
 /** 对应原小程序 textarea 的 maxlength="2000" */
 private const val PROMPT_MAX = 2000
 
+/** AI 生成页的一组状态：这几个字段总是一起变，捆成一个类型，避免漏改其中一个 */
+data class GenerationState(
+    val prompt: String = "",
+    val isGenerating: Boolean = false,
+    val title: String = "",
+    val category: String = Todo.ALL,
+    val showResult: Boolean = false,
+)
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
 
@@ -38,14 +47,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 上一次分析结果对应的待办指纹，用于判断是否需要重新请求 */
     private var loadedSig: String? = null
-    var prompt by mutableStateOf("")
-    var isGenerating by mutableStateOf(false)
-        private set
-    var generatedTitle by mutableStateOf("")
-        private set
-    var generatedCategory by mutableStateOf(Todo.ALL)
-        private set
-    var showResult by mutableStateOf(false)
+
+    var gen by mutableStateOf(GenerationState())
         private set
     var showHistory by mutableStateOf(false)
         private set
@@ -77,7 +80,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun visibleTodos(): List<Todo> {
         val filtered = if (currentCategory == Todo.ALL) todos
         else todos.filter { it.category == currentCategory }
-        return store.sortTodos(filtered)
+        return Store.sortTodos(filtered)
     }
 
     // ---------- 待办操作 ----------
@@ -113,16 +116,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         snack("删除成功")
     }
 
-    fun deleteCompleted(): Boolean {
+    fun deleteCompleted() {
         val done = todos.count { it.completed }
         if (done == 0) {
             snack("暂无已完成的待办")
-            return false
+            return
         }
         store.deleteCompleted()
         refresh()
         snack("已清除")
-        return true
     }
 
     fun toggleDarkMode() {
@@ -133,56 +135,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- AI 生成 ----------
 
     fun onPromptChange(value: String) {
-        prompt = value.take(PROMPT_MAX)
+        gen = gen.copy(prompt = value.take(PROMPT_MAX))
     }
 
-    /** 供 UI 层发一次性提示（如复制成功） */
-    fun notify(text: String) {
-        message = text
+    /** 复制成功提示（原小程序 copyResult 的 wx.showToast） */
+    fun copied() {
+        snack("已复制到剪贴板")
     }
 
     fun generate() {
-        if (prompt.isBlank()) {
+        val current = gen
+        if (current.prompt.isBlank()) {
             snack("请先描述你的需求")
             return
         }
-        isGenerating = true
+        gen = current.copy(isGenerating = true)
         viewModelScope.launch {
             try {
-                val (title, category) = AiApi.generateTodo(prompt)
-                generatedTitle = title
-                generatedCategory = category
-                showResult = true
+                val (title, category) = AiApi.generateTodo(current.prompt)
+                gen = gen.copy(
+                    title = title,
+                    category = category,
+                    showResult = true,
+                    isGenerating = false,
+                )
                 addToHistory(title, category)
             } catch (e: Exception) {
+                gen = gen.copy(isGenerating = false)
                 snack(e.message ?: "生成失败，请重试")
-            } finally {
-                isGenerating = false
             }
         }
     }
 
     fun onGeneratedTitleChange(value: String) {
-        generatedTitle = value
+        gen = gen.copy(title = value)
     }
 
     fun selectGeneratedCategory(category: String) {
-        generatedCategory = category
+        gen = gen.copy(category = category)
     }
 
     /** @return 是否保存成功，调用方据此决定要不要跳回待办页 */
     fun saveResult(): Boolean {
-        if (generatedTitle.isBlank()) {
+        val current = gen
+        if (current.title.isBlank()) {
             snack("标题不能为空")
             return false
         }
-        store.addTodo(generatedTitle.trim(), generatedCategory)
+        store.addTodo(current.title.trim(), current.category)
         refresh()
         snack("待办保存成功")
-        prompt = ""
-        showResult = false
-        generatedTitle = ""
-        generatedCategory = Todo.ALL
+        gen = GenerationState()
         return true
     }
 
@@ -206,8 +209,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun useHistory(item: HistoryItem) {
-        prompt = "基于历史：${item.title}"
-        showResult = false
+        gen = gen.copy(prompt = "基于历史：${item.title}", showResult = false)
         showHistory = false
     }
 

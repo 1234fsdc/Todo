@@ -57,19 +57,39 @@ class Store(context: Context) {
     private val sp: SharedPreferences =
         context.getSharedPreferences("todo_store", Context.MODE_PRIVATE)
 
+    // ---------- 整表 JSON 读写 ----------
+    // 原本六处读/写各写一遍，收成这四个函数；解析失败一律退回默认值，不抛给 UI。
+
+    private inline fun <T> readArray(key: String, parse: (JSONObject) -> T): List<T> =
+        runCatching {
+            val raw = sp.getString(key, null) ?: return emptyList()
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { parse(arr.getJSONObject(it)) }
+        }.getOrElse { emptyList() }
+
+    private inline fun <T> writeArray(key: String, list: List<T>, toJson: (T) -> JSONObject) {
+        val arr = JSONArray()
+        list.forEach { arr.put(toJson(it)) }
+        sp.edit().putString(key, arr.toString()).apply()
+    }
+
+    private fun readStrings(key: String, default: List<String>): List<String> = runCatching {
+        val raw = sp.getString(key, null) ?: return default
+        val arr = JSONArray(raw)
+        (0 until arr.length()).map { arr.getString(it) }.ifEmpty { default }
+    }.getOrElse { default }
+
+    private fun writeStrings(key: String, list: List<String>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        sp.edit().putString(key, arr.toString()).apply()
+    }
+
     // ---------- 待办 ----------
 
-    fun todos(): List<Todo> = runCatching {
-        val raw = sp.getString(K_TODOS, null) ?: return emptyList()
-        val arr = JSONArray(raw)
-        (0 until arr.length()).map { Todo.fromJson(arr.getJSONObject(it)) }
-    }.getOrElse { emptyList() }
+    fun todos(): List<Todo> = readArray(K_TODOS) { Todo.fromJson(it) }
 
-    fun saveTodos(list: List<Todo>) {
-        val arr = JSONArray()
-        list.forEach { arr.put(it.toJson()) }
-        sp.edit().putString(K_TODOS, arr.toString()).apply()
-    }
+    fun saveTodos(list: List<Todo>) = writeArray(K_TODOS, list) { it.toJson() }
 
     fun addTodo(title: String, category: String): Todo {
         val todo = Todo(id = newId(), title = title, category = category)
@@ -98,23 +118,6 @@ class Store(context: Context) {
 
     fun deleteCompleted() = saveTodos(todos().filterNot { it.completed })
 
-    /** 置顶未完成 > 未完成 > 已完成，同级按创建时间倒序（与原 storage.js 一致） */
-    fun sortTodos(list: List<Todo>): List<Todo> = list.sortedWith(
-        compareByDescending<Todo> {
-            when {
-                it.isPinned && !it.completed -> 2
-                !it.completed -> 1
-                else -> 0
-            }
-        }.thenByDescending { it.createTime }
-    )
-
-    fun filterByCategory(category: String): List<Todo> {
-        val all = todos()
-        val filtered = if (category == Todo.ALL) all else all.filter { it.category == category }
-        return sortTodos(filtered)
-    }
-
     fun stats(): Stats {
         val all = todos()
         val done = all.count { it.completed }
@@ -123,17 +126,9 @@ class Store(context: Context) {
 
     // ---------- 分类 ----------
 
-    fun categories(): List<String> = runCatching {
-        val raw = sp.getString(K_CATEGORIES, null) ?: return DEFAULT_CATEGORIES
-        val arr = JSONArray(raw)
-        (0 until arr.length()).map { arr.getString(it) }.ifEmpty { DEFAULT_CATEGORIES }
-    }.getOrElse { DEFAULT_CATEGORIES }
+    fun categories(): List<String> = readStrings(K_CATEGORIES, DEFAULT_CATEGORIES)
 
-    fun setCategories(list: List<String>) {
-        val arr = JSONArray()
-        list.forEach { arr.put(it) }
-        sp.edit().putString(K_CATEGORIES, arr.toString()).apply()
-    }
+    fun setCategories(list: List<String>) = writeStrings(K_CATEGORIES, list)
 
     // ---------- 深色模式 ----------
 
@@ -145,32 +140,22 @@ class Store(context: Context) {
 
     // ---------- AI 历史 ----------
 
-    fun history(): List<HistoryItem> = runCatching {
-        val raw = sp.getString(K_HISTORY, null) ?: return emptyList()
-        val arr = JSONArray(raw)
-        (0 until arr.length()).map {
-            val o = arr.getJSONObject(it)
-            HistoryItem(
-                id = o.optLong("id"),
-                title = o.optString("title"),
-                category = o.optString("category"),
-                time = o.optString("time"),
-            )
-        }
-    }.getOrElse { emptyList() }
-
-    fun saveHistory(list: List<HistoryItem>) {
-        val arr = JSONArray()
-        list.take(HISTORY_LIMIT).forEach {
-            arr.put(
-                JSONObject().apply {
-                    put("id", it.id); put("title", it.title)
-                    put("category", it.category); put("time", it.time)
-                }
-            )
-        }
-        sp.edit().putString(K_HISTORY, arr.toString()).apply()
+    fun history(): List<HistoryItem> = readArray(K_HISTORY) {
+        HistoryItem(
+            id = it.optLong("id"),
+            title = it.optString("title"),
+            category = it.optString("category"),
+            time = it.optString("time"),
+        )
     }
+
+    fun saveHistory(list: List<HistoryItem>) =
+        writeArray(K_HISTORY, list.take(HISTORY_LIMIT)) {
+            JSONObject().apply {
+                put("id", it.id); put("title", it.title)
+                put("category", it.category); put("time", it.time)
+            }
+        }
 
     // ---------- 分析缓存 ----------
 
@@ -194,7 +179,25 @@ class Store(context: Context) {
         private const val K_HISTORY = "ai_write_history"
         private const val K_ANALYSIS = "ai_analysis_cache"
         const val HISTORY_LIMIT = 20
+
+        /** 列表展示上限（原版只显示最新 10 条，但存 20） */
+        const val HISTORY_VISIBLE = 10
+
         val DEFAULT_CATEGORIES = listOf(Todo.ALL, "工作", "生活", "学习")
+
+        /** 可选分类，不含「全部」哨兵。AI 生成结果只能落到这几个。 */
+        val SELECTABLE_CATEGORIES = DEFAULT_CATEGORIES.filter { it != Todo.ALL }
+
+        /** 置顶未完成 > 未完成 > 已完成，同级按创建时间倒序（与原 storage.js 一致） */
+        fun sortTodos(list: List<Todo>): List<Todo> = list.sortedWith(
+            compareByDescending<Todo> {
+                when {
+                    it.isPinned && !it.completed -> 2
+                    !it.completed -> 1
+                    else -> 0
+                }
+            }.thenByDescending { it.createTime }
+        )
 
         /** 原 ai-write/index.js formatTime：MM-dd HH:mm */
         fun formatHistoryTime(timestamp: Long): String =
