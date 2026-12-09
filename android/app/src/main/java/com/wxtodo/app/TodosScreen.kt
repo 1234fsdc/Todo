@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,7 +46,7 @@ import androidx.compose.ui.unit.sp
 fun TodosScreen(vm: AppViewModel) {
     val colors = MaterialTheme.colorScheme
     var input by remember { mutableStateOf("") }
-    var inputCategory by remember { mutableStateOf("工作") }
+    var inputCategory by remember { mutableStateOf(Todo.ALL) }
     var pendingDelete by remember { mutableStateOf<Todo?>(null) }
     var confirmDeleteCompleted by remember { mutableStateOf(false) }
 
@@ -68,10 +73,12 @@ fun TodosScreen(vm: AppViewModel) {
             }
             Box(
                 Modifier.size(40.dp).border(1.dp, colors.outline, CircleShape)
-                    .background(colors.surface, CircleShape),
+                    .background(colors.surface, CircleShape)
+                    .clickable { vm.toggleDarkMode() }
+                    .semantics { contentDescription = if (vm.darkMode) "切换到浅色模式" else "切换到深色模式" },
                 contentAlignment = Alignment.Center
             ) {
-                Text("✦", color = colors.primary, fontSize = 15.sp)
+                Text(if (vm.darkMode) "☀" else "☾", color = colors.primary, fontSize = 15.sp)
             }
         }
 
@@ -108,6 +115,11 @@ fun TodosScreen(vm: AppViewModel) {
                     placeholder = { Text("快速添加待办...", fontSize = 14.sp) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        vm.addTodo(input, inputCategory)
+                        input = ""
+                    }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = colors.primary,
                         unfocusedBorderColor = colors.outline,
@@ -321,14 +333,24 @@ private fun TodoRow(
             }
         }
 
-        Box(Modifier.clickable(onClick = onPin).padding(6.dp)) {
+        Box(
+            Modifier.size(48.dp)
+                .clickable(onClick = onPin)
+                .semantics { contentDescription = if (todo.isPinned) "取消置顶" else "置顶" },
+            contentAlignment = Alignment.Center
+        ) {
             Text(
                 if (todo.isPinned) "★" else "☆",
                 fontSize = 16.sp,
                 color = if (todo.isPinned) colors.primary else colors.onSurfaceVariant
             )
         }
-        Box(Modifier.clickable(onClick = onDelete).padding(6.dp)) {
+        Box(
+            Modifier.size(48.dp)
+                .clickable(onClick = onDelete)
+                .semantics { contentDescription = "删除" },
+            contentAlignment = Alignment.Center
+        ) {
             Text("✕", fontSize = 14.sp, color = colors.error)
         }
     }

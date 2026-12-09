@@ -74,6 +74,26 @@
 - 深色模式 `toggleDarkMode` 零调用者（原版同样不可达）
 - 无障碍：★/✕ 按钮约 28dp，低于 48dp，无 `contentDescription`
 
+## 第二轮修复：剩余 Spec 偏差（2026-12-09）
+
+上面 7 条全部修掉：
+
+| 偏差 | 修复 | 实机验证 |
+|---|---|---|
+| 新待办默认「工作」而非「全部」 | `inputCategory = Todo.ALL` | 新建后存储 `category=全部` ✅ |
+| 历史渲染 20 条 | 渲染改为 `history.take(10)`，存储仍 20 | 代码层面（需 11+ 条才能实测） |
+| 保存 AI 结果不跳转 | `saveResult(): Boolean` + `onSaved` 回调切 Tab | 保存后自动落到待办页 ✅ |
+| 复制无提示 | `vm.notify("已复制到剪贴板")` | Toast 通道已验证（同机制）✅ |
+| 缺 2000 字上限 | `onPromptChange` 里 `take(2000)` | 代码层面 |
+| 快捷添加缺回车提交 | `KeyboardOptions(ImeAction.Done)` + `KeyboardActions` | `keyevent 66` 提交成功 ✅ |
+| ★/✕ 按钮 28dp 无描述 | 改 `size(48.dp)` + `contentDescription` | uiautomator 量到 126×126px = 48dp ✅ |
+| 深色模式无入口 | 标题栏 ☾/☀ 按钮切换 | 主题切换 + `dark_mode=true` 持久化 ✅ |
+| 状态栏图标不跟随 | `WindowCompat.getInsetsController().isAppearanceLightStatusBars` | 深色下图标白色可读 ✅ |
+
+重编 `BUILD SUCCESSFUL in 34s`，重装后 0 崩溃。
+（`statusBarColor` / `navigationBarColor` 在 API 35 有弃用警告，功能正常。）
+
+
 ## 推送
 - 工程移入 `Todo/android/`，提交 `1f70ef4` 推送到 `1234fsdc/Todo`（公开仓库）
 - 远端核验：HEAD = `1f70ef4...`，`android/` 目录完整，无 `local.properties` / `build/` / `.gradle/`，`gradle.properties` 无代理配置

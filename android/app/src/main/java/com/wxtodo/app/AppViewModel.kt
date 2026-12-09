@@ -8,6 +8,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 
+/** 对应原小程序 textarea 的 maxlength="2000" */
+private const val PROMPT_MAX = 2000
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
 
@@ -130,7 +133,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- AI 生成 ----------
 
     fun onPromptChange(value: String) {
-        prompt = value
+        prompt = value.take(PROMPT_MAX)
+    }
+
+    /** 供 UI 层发一次性提示（如复制成功） */
+    fun notify(text: String) {
+        message = text
     }
 
     fun generate() {
@@ -162,10 +170,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         generatedCategory = category
     }
 
-    fun saveResult() {
+    /** @return 是否保存成功，调用方据此决定要不要跳回待办页 */
+    fun saveResult(): Boolean {
         if (generatedTitle.isBlank()) {
             snack("标题不能为空")
-            return
+            return false
         }
         store.addTodo(generatedTitle.trim(), generatedCategory)
         refresh()
@@ -174,6 +183,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         showResult = false
         generatedTitle = ""
         generatedCategory = Todo.ALL
+        return true
     }
 
     private fun addToHistory(title: String, category: String) {

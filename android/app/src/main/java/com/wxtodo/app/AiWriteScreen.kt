@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AiWriteScreen(vm: AppViewModel) {
+fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboardManager.current
     var confirmClearHistory by remember { mutableStateOf(false) }
@@ -160,7 +160,10 @@ fun AiWriteScreen(vm: AppViewModel) {
                             "复制",
                             fontSize = 13.sp,
                             color = colors.primary,
-                            modifier = Modifier.clickable { clipboard.setText(AnnotatedString(vm.generatedTitle)) }
+                            modifier = Modifier.clickable {
+                                clipboard.setText(AnnotatedString(vm.generatedTitle))
+                                vm.notify("已复制到剪贴板")
+                            }
                         )
                         Spacer(Modifier.width(14.dp))
                         Text(
@@ -208,7 +211,7 @@ fun AiWriteScreen(vm: AppViewModel) {
                 Box(
                     Modifier.fillMaxWidth()
                         .background(colors.primary, RoundedCornerShape(10.dp))
-                        .clickable { vm.saveResult() }
+                        .clickable { if (vm.saveResult()) onSaved() }
                         .padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -292,7 +295,7 @@ fun AiWriteScreen(vm: AppViewModel) {
                         Text("暂无历史记录", fontSize = 14.sp, color = colors.onSurfaceVariant)
                     }
                 } else {
-                    vm.history.forEach { item ->
+                    vm.history.take(10).forEach { item ->
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable { vm.useHistory(item) }

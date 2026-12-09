@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
@@ -35,6 +37,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: AppViewModel = viewModel()
             AiTodoTheme(dark = vm.darkMode) {
+                // enableEdgeToEdge() 的图标对比度只看系统夜间标志，这里跟随 App 自己的深色开关
+                SideEffect {
+                    window.statusBarColor = if (vm.darkMode) 0xFF201C15.toInt() else 0xFFF2EDE2.toInt()
+                    window.navigationBarColor = if (vm.darkMode) 0xFF2B261E.toInt() else 0xFFF4EFE5.toInt()
+                    val c = WindowCompat.getInsetsController(window, window.decorView)
+                    c.isAppearanceLightStatusBars = !vm.darkMode
+                    c.isAppearanceLightNavigationBars = !vm.darkMode
+                }
                 AppRoot(vm)
             }
         }
@@ -95,7 +105,7 @@ private fun AppRoot(vm: AppViewModel) {
         ) {
             Box(Modifier.fillMaxSize()) {
                 when (index) {
-                    0 -> AiWriteScreen(vm)
+                    0 -> AiWriteScreen(vm) { index = 1 }
                     else -> TodosScreen(vm)
                 }
             }
