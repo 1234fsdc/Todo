@@ -72,9 +72,29 @@
 - 深色开关来回切换、`dark_mode` 落盘 ✅
 - 0 崩溃 ✅
 
+## 第四轮：独立审查发现的缺陷修复（2026-12-09）
+
+对 `1f70ef4` / `bf18609` 做的独立审查回来 8 条。逐条对照现版代码验证后，**修了 6 条，否掉 2 条**。
+
+修复：
+
+| 问题 | 修复 | 验证 |
+|---|---|---|
+| `loadedSig` 在 `finally` 里设置，失败也算「已加载」→ 一次网络抖动后错误文案永远不再刷新，磁盘里的好结果再也读不到 | 改为仅在成功时记指纹；失败时 `loadedSig = null`，缓存与重试路径保持可达 | 代码级 |
+| 分析进行中切回 AI 页会因 `analysisLoading` 直接 return，新指纹永不请求 | `finally` 里比对当前指纹，不一致就补一次 `loadAnalysis()` | 代码级 |
+| 「重新生成」无并发守卫，双击会发两次请求、历史里出现重复行 | `generate()` 开头 `if (gen.isGenerating) return`，按钮同时 `clickable(enabled=...)` | 代码级 |
+| **`readArray` 任一条坏数据 → 返回空表 → 下次写入把整表覆盖成空（丢数据）** | 逐元素 `runCatching` 解析，坏的一条只跳过它自己 | 注入 `"oops-bad-element"` 后 6 条待办全部保留，新增后共 7 条，坏元素被丢弃 ✅ |
+| `input` / `inputCategory` 用 `remember`，旋转屏幕丢输入 | 改 `rememberSaveable` | 代码级 |
+| `catch (Exception)` 吞掉 `CancellationException`，误报成网络失败 | 前置 `catch (e: CancellationException) { throw e }` | 代码级 |
+
+**否掉 2 条**：
+- API key 硬编码 —— 用户已明确选择该方案，不在修复范围
+- 「快捷分类应包含『全部』」—— **审查判断有误**。原版 `pages/todos/index.wxml:51` 就是 `wx:if="{{item !== '全部'}}"`，快捷分类本来就不含「全部」，默认值 `newTodoCategory: '全部'`。现版与原版一致，改了反而破坏保真
+
 ## 未做
 - release 版 APK（需签名密钥）
 - 真机验证（无实体设备连接，只在模拟器验证）
+
 
 
 ## 代码审查后修复（2026-12-09）

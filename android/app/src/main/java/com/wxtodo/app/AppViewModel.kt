@@ -144,6 +144,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun generate() {
+        if (gen.isGenerating) return
         val current = gen
         if (current.prompt.isBlank()) {
             snack("请先描述你的需求")
@@ -246,11 +247,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val text = AiApi.todoRecommendation(todos)
                 store.saveAnalysisCache(AnalysisCache(sig, text))
                 analysisText = text
+                // 只有成功才记指纹，失败后仍能回退到磁盘缓存或重试
+                loadedSig = sig
             } catch (e: Exception) {
                 analysisText = "分析失败：" + (e.message ?: "网络异常")
+                loadedSig = null
             } finally {
-                loadedSig = sig
                 analysisLoading = false
+                // 分析期间待办变了，补一次
+                if (AiApi.analysisSig(todos) != sig) loadAnalysis()
             }
         }
     }

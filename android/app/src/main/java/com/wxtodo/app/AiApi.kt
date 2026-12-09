@@ -1,5 +1,6 @@
 package com.wxtodo.app
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -70,6 +71,8 @@ object AiApi {
                 if (content.isBlank()) throw AiException("AI 未返回内容（思考耗尽额度被截断），请重试")
                 content
             } catch (e: AiException) {
+                throw e
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 throw AiException("网络请求失败：${e.message ?: "未知错误"}")

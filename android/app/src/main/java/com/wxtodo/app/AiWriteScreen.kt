@@ -170,7 +170,7 @@ fun AiWriteScreen(vm: AppViewModel, onSaved: () -> Unit) {
                             "重新生成",
                             fontSize = 13.sp,
                             color = colors.primary,
-                            modifier = Modifier.clickable { vm.generate() }
+                            modifier = Modifier.clickable(enabled = !vm.gen.isGenerating) { vm.generate() }
                         )
                     }
                 }

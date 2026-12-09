@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,8 +46,8 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun TodosScreen(vm: AppViewModel) {
     val colors = MaterialTheme.colorScheme
-    var input by remember { mutableStateOf("") }
-    var inputCategory by remember { mutableStateOf(Todo.ALL) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var inputCategory by rememberSaveable { mutableStateOf(Todo.ALL) }
     var pendingDelete by remember { mutableStateOf<Todo?>(null) }
     var confirmDeleteCompleted by remember { mutableStateOf(false) }
 

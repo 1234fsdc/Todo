@@ -64,7 +64,10 @@ class Store(context: Context) {
         runCatching {
             val raw = sp.getString(key, null) ?: return emptyList()
             val arr = JSONArray(raw)
-            (0 until arr.length()).map { parse(arr.getJSONObject(it)) }
+            // 单条坏数据只跳过它自己，不让整表读失败 —— 否则下一次写会把整表覆盖成空
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching { parse(arr.getJSONObject(i)) }.getOrNull()
+            }
         }.getOrElse { emptyList() }
 
     private inline fun <T> writeArray(key: String, list: List<T>, toJson: (T) -> JSONObject) {
