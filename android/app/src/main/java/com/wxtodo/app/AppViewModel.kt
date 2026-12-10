@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 对应原小程序 textarea 的 maxlength="2000" */
@@ -67,7 +69,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         darkMode = store.darkMode()
         categories = store.categories()
         history = store.history()
+        scheduleSync(0)
     }
+
+    // ---------- 云端同步 ----------
+
+    private var syncJob: Job? = null
+
+    /** 所有改数据的操作都走这里：落库 → 刷新状态 → 排一次同步 */
+    private fun mutate(block: () -> Unit) {
+        block()
+        refresh()
+        scheduleSync()
+    }
+
+    /** 变更后防抖 2 秒；启动和回前台传 0 立即同步 */
+    fun scheduleSync(delayMs: Long = 2_000) {
+        if (!SyncApi.configured) return
+        syncJob?.cancel()
+        syncJob = viewModelScope.launch {
+            if (delayMs > 0) delay(delayMs)
+            syncNow()
+        }
+    }
+
+    /**
+     * 先推全量再拉增量。失败只写日志不打扰用户 —— 本地数据始终可用。
+     * since 用本地见过的最大的 updatedAt，不混用服务器时钟。
+     */
+    private suspend fun syncNow() {
+        SyncApi.push(store.deviceId(), store.allTodos())
+        val (items, _) = SyncApi.pull(store.lastSync()) ?: return
+        if (items.isNotEmpty()) {
+            store.merge(items)
+            refresh()
+        }
+        store.setLastSync(store.allTodos().maxOfOrNull { it.updatedAt } ?: store.lastSync())
+    }
+
+    /** 回到前台时立即同步一次 */
+    fun onResume() = scheduleSync(0)
 
     fun clearMessage() {
         message = null
@@ -99,35 +140,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             snack("请输入待办内容")
             return
         }
-        store.addTodo(trimmed, category)
-        refresh()
+        mutate { store.addTodo(trimmed, category) }
         snack("添加成功")
     }
 
-    fun toggleComplete(id: String) {
-        store.toggleComplete(id)
-        refresh()
-    }
+    fun toggleComplete(id: String) = mutate { store.toggleComplete(id) }
 
-    fun togglePin(id: String) {
-        store.togglePin(id)
-        refresh()
-    }
+    fun togglePin(id: String) = mutate { store.togglePin(id) }
 
     fun deleteTodo(id: String) {
-        store.deleteTodo(id)
-        refresh()
+        mutate { store.deleteTodo(id) }
         snack("删除成功")
     }
 
     fun deleteCompleted() {
-        val done = todos.count { it.completed }
-        if (done == 0) {
+        if (todos.none { it.completed }) {
             snack("暂无已完成的待办")
             return
         }
-        store.deleteCompleted()
-        refresh()
+        mutate { store.deleteCompleted() }
         snack("已清除")
     }
 
@@ -187,8 +218,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             snack("标题不能为空")
             return false
         }
-        store.addTodo(current.title.trim(), current.category)
-        refresh()
+        mutate { store.addTodo(current.title.trim(), current.category) }
         snack("待办保存成功")
         gen = GenerationState()
         return true

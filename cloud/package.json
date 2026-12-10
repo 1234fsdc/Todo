@@ -1,0 +1,16 @@
+{
+  "name": "todos-api",
+  "version": "1.0.0",
+  "description": "待办同步 API（Cloudflare Worker + D1）",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "wrangler": "^4.172.1"
+  }
+}

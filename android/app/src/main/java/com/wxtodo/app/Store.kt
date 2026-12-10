@@ -14,6 +14,10 @@ data class Todo(
     val createTime: Long = System.currentTimeMillis(),
     val dueDate: Long? = null,
     val category: String = ALL,
+    /** 最后修改时间。增量同步与冲突判定都靠它 */
+    val updatedAt: Long = createTime,
+    /** 软删除标记。非 null 即已删；保留墓碑，否则另一台设备分不清「被删」和「还没同步」 */
+    val deletedAt: Long? = null,
 ) {
     fun toJson() = JSONObject().apply {
         put("id", id)
@@ -24,6 +28,8 @@ data class Todo(
         put("createTime", createTime)
         put("dueDate", dueDate ?: JSONObject.NULL)
         put("category", category)
+        put("updatedAt", updatedAt)
+        put("deletedAt", deletedAt ?: JSONObject.NULL)
     }
 
     companion object {
@@ -39,6 +45,9 @@ data class Todo(
             createTime = o.optLong("createTime"),
             dueDate = if (o.isNull("dueDate")) null else o.optLong("dueDate"),
             category = o.optString("category", ALL),
+            // 老数据没有这两个字段：updatedAt 退回 createTime，deletedAt 为空
+            updatedAt = o.optLong("updatedAt", o.optLong("createTime")),
+            deletedAt = if (o.isNull("deletedAt")) null else o.optLong("deletedAt"),
         )
     }
 }
@@ -83,28 +92,36 @@ class Store(context: Context) {
     }.getOrElse { default }
 
     // ---------- 待办 ----------
+    // 读改写一律走 allTodos()，只有对外展示用 todos()。
+    // 用 todos() 去读写会把墓碑行丢掉，服务端就永远收不到删除。
 
-    fun todos(): List<Todo> = readArray(K_TODOS) { Todo.fromJson(it) }
+    /** 全量，含已软删的墓碑行 —— 同步推送和所有读改写都用它 */
+    fun allTodos(): List<Todo> = readArray(K_TODOS) { Todo.fromJson(it) }
+
+    /** 界面上能看到的 */
+    fun todos(): List<Todo> = allTodos().filter { it.deletedAt == null }
 
     fun saveTodos(list: List<Todo>) = writeArray(K_TODOS, list) { it.toJson() }
 
     fun addTodo(title: String, category: String): Todo {
-        val todo = Todo(id = newId(), title = title, category = category)
-        saveTodos(listOf(todo) + todos())
+        val now = System.currentTimeMillis()
+        val todo = Todo(
+            id = newId(), title = title, category = category,
+            createTime = now, updatedAt = now,
+        )
+        saveTodos(listOf(todo) + allTodos())
         return todo
     }
 
     fun updateTodo(id: String, block: (Todo) -> Todo): Todo? {
-        val list = todos().toMutableList()
+        val list = allTodos().toMutableList()
         val i = list.indexOfFirst { it.id == id }
         if (i < 0) return null
-        val updated = block(list[i])
+        val updated = block(list[i]).copy(updatedAt = System.currentTimeMillis())
         list[i] = updated
         saveTodos(list)
         return updated
     }
-
-    fun deleteTodo(id: String) = saveTodos(todos().filterNot { it.id == id })
 
     fun toggleComplete(id: String) = updateTodo(id) { it.copy(completed = !it.completed) }
 
@@ -113,7 +130,39 @@ class Store(context: Context) {
         it.copy(isPinned = pinned, pinnedTime = if (pinned) System.currentTimeMillis() else 0L)
     }
 
-    fun deleteCompleted() = saveTodos(todos().filterNot { it.completed })
+    /** 软删除：只打墓碑，行留着，好让服务端和别的设备知道它被删了 */
+    fun deleteTodo(id: String) = updateTodo(id) { it.copy(deletedAt = System.currentTimeMillis()) }
+
+    fun deleteCompleted() {
+        val now = System.currentTimeMillis()
+        saveTodos(
+            allTodos().map {
+                if (it.completed && it.deletedAt == null) it.copy(deletedAt = now, updatedAt = now) else it
+            }
+        )
+    }
+
+    /** 服务端来的数据按 updatedAt 覆盖本地；整条覆盖，不做字段级合并 */
+    fun merge(remote: List<Todo>): List<Todo> {
+        val byId = allTodos().associateBy { it.id }.toMutableMap()
+        for (r in remote) {
+            val local = byId[r.id]
+            if (local == null || r.updatedAt > local.updatedAt) byId[r.id] = r
+        }
+        val merged = byId.values.toList()
+        saveTodos(merged)
+        return merged
+    }
+
+    // ---------- 同步元数据 ----------
+
+    fun deviceId(): String = sp.getString(K_DEVICE, null)
+        ?: ("dev_" + java.util.UUID.randomUUID().toString().take(8))
+            .also { sp.edit().putString(K_DEVICE, it).apply() }
+
+    fun lastSync(): Long = sp.getLong(K_LAST_SYNC, 0L)
+
+    fun setLastSync(ts: Long) = sp.edit().putLong(K_LAST_SYNC, ts).apply()
 
     // ---------- 分类 ----------
 
@@ -167,6 +216,8 @@ class Store(context: Context) {
         private const val K_DARK_MODE = "dark_mode"
         private const val K_HISTORY = "ai_write_history"
         private const val K_ANALYSIS = "ai_analysis_cache"
+        private const val K_DEVICE = "sync_device_id"
+        private const val K_LAST_SYNC = "sync_last_at"
         const val HISTORY_LIMIT = 20
 
         /** 列表展示上限（原版只显示最新 10 条，但存 20） */

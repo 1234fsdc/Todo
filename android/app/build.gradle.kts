@@ -1,7 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// 同步用的地址与设备 token 来自 local.properties（已 gitignore），不进公开仓库
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -14,6 +21,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+
+        buildConfigField("String", "TODOS_BASE", "\"${localProps.getProperty("todos.base") ?: ""}\"")
+        buildConfigField("String", "TODOS_TOKEN", "\"${localProps.getProperty("todos.token") ?: ""}\"")
     }
 
     buildTypes {
@@ -33,6 +43,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

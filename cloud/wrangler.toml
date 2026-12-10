@@ -1,0 +1,12 @@
+name = "todos-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# database_id 由 `wrangler d1 create todos` 生成，跑完把值填到这里
+[[d1_databases]]
+binding = "DB"
+database_name = "todos"
+database_id = "a9c69b3c-ed65-41bc-9583-ef53acf91a98"
+
+[observability]
+enabled = true

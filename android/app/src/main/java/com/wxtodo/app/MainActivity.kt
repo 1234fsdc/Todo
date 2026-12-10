@@ -27,14 +27,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.viewModels
 
 class MainActivity : ComponentActivity() {
+    // 与 Compose 里的 viewModel() 是同一实例（同一个 ViewModelStoreOwner 和 key）
+    private val vm: AppViewModel by viewModels()
+
+    override fun onResume() {
+        super.onResume()
+        vm.onResume()   // 切回前台立即同步一次
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val vm: AppViewModel = viewModel()
             AiTodoTheme(dark = vm.darkMode) {
                 // 深色模式由 Compose 主题控制；API 35 起 statusBarColor 已废弃且不生效，
                 // 只需要管图标明暗，颜色由 edge-to-edge 的背景透出。

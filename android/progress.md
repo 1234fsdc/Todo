@@ -189,7 +189,53 @@ android/
 - 新增待办后统计实时变 7/1/8，推导状态能触发重组 ✅
 - 0 崩溃 ✅
 
+## 第六轮：待办 App × Agent 接入（2026-12-10）
+
+目标：让 agent 能读到 App 里的待办。原计划是 Worker + D1 + App 同步 + MCP + Skill 五段，全部落地。
+
+### 落地内容
+
+| 目录 | 内容 |
+|---|---|
+| `cloud/` | Cloudflare Worker + D1。`/todos` 可写（设备 token），`/agent/todos` 只读（只读 token） |
+| `mcp/` | Python MCP server，3 个只读工具；`TodoStore` 抽象把后端藏在子类里 |
+| `android/` | `SyncApi.kt` + 数据模型加 `updatedAt` / `deletedAt`，删除改软删 |
+
+### 相对原计划的调整
+
+| 原计划 | 实际 | 原因 |
+|---|---|---|
+| D1 表有 `note` / `priority` / `due_at TEXT` | 去掉 `note`/`priority`，`due_at` 改 `INTEGER`（epoch 毫秒） | App 里没有 note/priority，不造没人用的列；`dueDate` 是 `Long`，用整数免去转换 |
+| 表里没有 `is_pinned` / `pinned_at` / `category` | **补上了** | 原 schema 会把置顶和分类丢掉 —— 同步一次这些字段全没 |
+| 上传队列 | 改成每次全量 push | 按 id upsert 天然幂等，省掉队列和它的失序问题。待办上千条时再改增量 |
+| `mcp` 装在本机 | 建独立 venv | 系统 PATH 上的 `python` 是 Hermes 内部 venv，更新重建会让 MCP 静默失效 |
+| — | Worker 只读端点加 `id` / `due_before` | 「今天有什么」需要 `due_before`；`get_todo` 走主键而不是扫列表 |
+
+### 踩过的坑
+
+1. **git-bash 的 `curl -d` 按 GBK 发中文**，写进 D1 是乱码（`��ţ��`）。用 Python 以 UTF-8 重灌才对 —— 数据本身没问题，是测试工具的问题
+2. **Cloudflare 拒 `Python-urllib` 默认 UA**（403，错误码 1010），MCP 必须自带 UA
+3. **uv 自带的 python 构建（3.13.17）走 clash 代理时所有 HTTPS 都 `UNEXPECTED_EOF`**；系统 python.org 的 3.13 和 Hermes 的 3.14 都正常。venv 改用系统解释器重建
+4. **`PYTHONPATH` 污染**：Hermes 的 pydantic 被跨环境加载，报 `ArgsKwargs`。MCP 配置里显式 `PYTHONPATH: ""`
+5. **`hermes mcp add --env` 会被 `--args` 吞掉**，env 变成脚本的 argv。手工把 `env:` 段写进 config.yaml 才对
+6. **mcp 2.x API 全改**：`FastMCP` → `MCPServer`，`structuredContent` → `structured_content`，`inputSchema` → `input_schema`
+
+### 验证（都是跑出来的）
+
+| 项 | 结果 |
+|---|---|
+| 无 token / 错 token 访问只读端点 | 401 / 401 ✅ |
+| 中文、布尔、置顶、分类往返 | 全部正确（D1 里逐条核对）✅ |
+| MCP 冒烟测试 | 3 工具、列表 / 搜索 / 单条 / 空结果 / 错误路径全过 ✅ |
+| 飞行模式加 2 条 → 恢复网络 → 重启 | 云端 12 条含新增 ✅ |
+| 云端改标题/分类/置顶 → 重启 App | 本地同步到「云端改过的标题 / 生活 / 置顶」✅ |
+| 端上删除 → 同步 | 本地留墓碑可见 11 条，云端 agent 查询也不返回 ✅ |
+| agent 问「我今天有什么」 | 真调工具、如实回答、主动说明 `due_before` 局限 ✅ |
+| agent 搜不存在的「火星殖民计划」 | 明确说没有、给依据、标出没查的范围 ✅ |
+| 后端不可达 | 返回 `{error}`，不假装成功、不崩 ✅ |
+
 ## 待办
 - [ ] release 版 APK（需签名密钥）
-- [ ] 真机验证
+- [ ] 真机验证（当前只有模拟器）
+- [ ] 写入工具（create/complete）—— 计划里明确说等查询用顺了再加
 
